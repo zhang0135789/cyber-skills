@@ -93,13 +93,15 @@ curl -s -X POST http://localhost:7842/tts -H "Content-Type: application/json" \
 - `GET /voices` 列出；`POST /voices` 注册克隆音色（multipart：name / ref_audio / ref_text 逐字文本）
 - 克隆参考音频先转 24kHz mono wav：`ffmpeg -y -i ref.mp3 -ar 24000 -ac 1 ref.wav`
 
-## 本机已注册音色（2026-10-26）
+## 本机已注册音色（2026-12-11 实测 `GET /voices`）
 
-| 名字 | 来源 | 用途 |
-|------|------|------|
-| `guoxue_default` | 03-资产/音色采样/01_默认声线_无指令.mp3（道德经第九章朗读 5.7s） | 科普/国学解说默认音色 |
+| 名字 | 用途 |
+|------|------|
+| `guoxue_default` | 科普/国学解说默认音色 |
+| `讲故事老头` | **故事类旁白首选**（原 `shentie_narr`/test_shentie，2026-12-11 定名；天涯神贴解说体，F0 95-103Hz 超低音炮）——案件故事/神贴拆解/历史叙事 |
+| `fazhi_narr` / `story_male_narr` / `xiaoli_narr` / `zhangzhen_narr` | 其他旁白克隆音色 |
 
-采样资产库：`D:\work\gx\03-资产\音色采样\`（01-06 共 6 个男声采样，可按需注册更多）。
+- 改名直接改卷内文件：`docker exec omnivoice-tts sh -c 'mv /data/voices/旧名.wav "/data/voices/新名.wav"; mv /data/voices/旧名.txt "/data/voices/新名.txt"'`（API 的 POST /voices 只允许字母数字-_.，中文名走文件改名；voice 参数传中文没问题）
 
 ## 批量解说轨产线（SRT → 时间轴对位 wav）
 
