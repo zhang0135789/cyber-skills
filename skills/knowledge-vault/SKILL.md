@@ -1,7 +1,7 @@
 ---
 name: knowledge-vault
-version: 0.2.1
-description: 赛博大脑——个人知识库桥梁 skill。把对话中的核心知识、信息、习惯、技能、重要资料整理成 Obsidian 双链笔记写入本地 vault，经 DeepTutor 实现远程访问与 AI 检索；对话中可链接、修订、增量补充、双链关联、合并去重。当用户说"存入知识库/入库/记进知识库/查知识库/升级知识库/链接知识库/赛博大脑/升级赛博大脑/升级skill"，或对话中出现值得长期沉淀的核心知识、可复用技能、用户习惯、重要决策、踩坑经验，或用户发来 URL/网页资料（走 defuddle 提纯入库）时触发。
+version: 0.3.0
+description: 赛博大脑——个人知识库桥梁 skill。把对话中的核心知识、信息、习惯、技能、重要资料整理成 Obsidian 双链笔记写入本地 vault，经 DeepTutor 实现远程访问与 AI 检索；对话中可链接、修订、增量补充、双链关联、合并去重。当用户说"上载/上传/存一下/存入知识库/入库/记进知识库/查知识库/升级知识库/链接知识库/赛博大脑/升级赛博大脑/升级skill"，或对话中出现值得长期沉淀的核心知识、可复用技能、用户习惯、重要决策、踩坑经验，或用户发来 URL/网页资料（走 defuddle 提纯入库）时触发。
 agent_created: true
 ---
 
@@ -28,6 +28,21 @@ agent_created: true
 | 写入 API 鉴权 token | （未配置→裸奔） | `KB_API_TOKEN` |
 
 变更路径前先用 `kb_ops.py remote` 确认 DeepTutor 在跑、vault 挂载正常。
+
+## 上载铁律与统一上载入口（v0.3.0）
+
+**用户说「上载 / 上传 / 入库 / 存一下 / 收进知识库」→ 一律指赛博大脑，直接执行，不询问、不传到任何云资料库或其他位置。**
+
+这是跨 agent 的最高优先级约定（WorkBuddy 用户级 MEMORY.md 与所有龙虾 workspace 的 AGENTS.md 已同步注入此铁律）。执行用统一上载脚本，一条命令完成 健康检查 → 查重 → 入库 → 报告落点：
+
+```
+python scripts/vault_upload.py "主题-项目名" --file <md文件> --dir 技术类 --tags "技术" --source <url>
+```
+
+- 只收 .md 文本；源码 zip / 二进制留本地（D:/code 等），不进 vault
+- 脚本自动查重：命中即拒绝，确认追加加 `--append`；`--check` 只查不写
+- 红线不变：密钥 / token / AppID 明文绝不入库（脚本会告警）
+- 服务器地址与 token 走 `KB_REMOTE_URL` / `KB_API_TOKEN` 环境变量（见「远程写入模式」），本机直连默认 `127.0.0.1:3783`
 
 ## 工作流（对话中入库/升级）
 
@@ -227,6 +242,7 @@ vault 已被 DeepTutor 登记为 `obsidian-vault` 知识库（id `admin:kb:obsid
 - `references/web-extraction.md` — 网页资料提取入库（defuddle 用法）
 - `references/public-access.md` — 公网访问部署指南（Cloudflare Tunnel + Access / frp）
 - `scripts/kb_ops.py` — vault 操作 CLI（本地/远程双模式）
+- `scripts/vault_upload.py` — 统一上载入口（一条命令：健康检查→查重→入库，跨 agent 上载通道，token 走环境变量）
 - `scripts/vault_api.py` — 远程写入 API 服务端（跑在 vault 所在机器）
 - `deploy/vault-api.compose.yaml` — vault_api Docker 部署编排（uid 对齐口径见文件内注释）
 - `scripts/setup_cloudflare_tunnel.ps1` — 公网隧道一键部署脚本
