@@ -57,6 +57,7 @@ flowchart LR
 | [投资研究 (investment-research)](./skills/investment-research) | 巴菲特/芒格/段永平/李录四大师投研，强制结论 + 反偏见 + 金融严谨性 | ✅ 可用 |
 | [语音合成 (omnivoice-tts)](./skills/omnivoice-tts) | 本地 TTS + 音色克隆（docker :7842），SRT 时间轴批量解说轨，配音产线 | ✅ 可用 |
 | [口播二创 (oral-copy-rewrite)](./skills/oral-copy-rewrite) | 短视频口播文案二次创作加工：查重→体检（钩子8点/数字核实/AI味）→分级加工（A校对/B优化/C复刻）→交付+入库 | ✅ 可用 |
+| [书籍蒸馏 (book-distill)](./skills/book-distill) | 一本书→系列视频文案产线：章节预处理→三层蒸馏（锚点/金句/案例）→系列规划→逐期成稿→三轮审计（锚点回书脚本核验）；与口播二创结合使用 | ✅ 可用（纪实类，叙事/方法论占位） |
 
 > 新技能会持续加到 `skills/` 下，star 一下不错过。
 
@@ -146,10 +147,15 @@ cyber-skills/
 ├── README.md                 # 本文件（技能索引）
 ├── LICENSE
 └── skills/
-    └── knowledge-vault/      # 赛博大脑
-        ├── SKILL.md          # 技能入口（6步工作流 + 入库准则 + 署名追溯）
-        ├── scripts/          # kb_ops.py + 公网部署脚本
-        └── references/       # 笔记模板 + 公网访问指南
+    ├── knowledge-vault/      # 赛博大脑
+    │   ├── SKILL.md          # 技能入口（6步工作流 + 入库准则 + 署名追溯）
+    │   ├── scripts/          # kb_ops.py + 公网部署脚本
+    │   └── references/       # 笔记模板 + 公网访问指南
+    └── book-distill/         # 书籍蒸馏
+        ├── SKILL.md          # 技能入口（五阶段产线 + 与口播二创的结合接口）
+        ├── scripts/          # verify_anchors.py 锚点回书核验 + extract_golden_lines.py 金句摘录
+        ├── references/       # 蒸馏规则 / 三轮审计SOP / 输出模板 / 账号参数包
+        └── examples/         # 《以日为鉴》全产线案例
 ```
 
 新增技能时在 `skills/` 下建同名子目录，并更新本 README 的表格。
