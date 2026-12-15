@@ -10,7 +10,18 @@
 
 本仓库所有 Skill 的运行宿主是 **[WorkBuddy](https://www.workbuddy.cn/events/invite?inviteCode=47xdw8xciykn)**——一个能读写本地文件、跑脚本、连 Docker 服务的 AI 助手。装上它，赛博大脑才能在对话里自动帮你沉淀知识。
 
-**👉 [点此注册 WorkBuddy](https://www.workbuddy.cn/events/invite?inviteCode=47xdw8xciykn)**，然后按下方「安装」三步接入 Obsidian + DeepTutor，几分钟跑通你的第一版赛博大脑。
+**① 点击注册** — 👉 [点此注册 WorkBuddy](https://www.workbuddy.cn/events/invite?inviteCode=47xdw8xciykn)，然后按下方「安装」三步接入 Obsidian + DeepTutor，几分钟跑通你的第一版赛博大脑。
+
+**② 扫码注册** — 手机扫描下方左侧二维码，直达 WorkBuddy 注册页，电脑端登录即用。
+
+**③ 关注抖音「下饭的史」** — 🍉 不干饭，干历史！历史边角料挖掘机。主要展示创作内容，想看赛博大脑产出的作品就扫码关注，或在抖音搜索「下饭的史」。
+
+| 扫码注册 WorkBuddy | 关注抖音「下饭的史」 |
+|:---:|:---:|
+| <img src="docs/qr-workbuddy.png" width="200" alt="WorkBuddy 注册二维码"> | <img src="docs/qr-douyin.png" width="200" alt="抖音「下饭的史」主页二维码"> |
+| 手机扫码 → 直达注册页 | 手机扫码 → 打开抖音主页 |
+
+手机上也可以复制此条消息，打开抖音搜索，查看 TA 的更多作品：`https://v.douyin.com/0hPAQCdk9uk/`
 
 ## 赛博大脑能做什么
 
