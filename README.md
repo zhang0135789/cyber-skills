@@ -6,6 +6,12 @@
 
 一组 [WorkBuddy](https://www.workbuddy.cn) 技能包。首个核心技能 **赛博大脑（knowledge-vault）** 让你的"对话记忆"不再聊完就散：自动把对话里的核心知识、习惯、技能、资料整理成 Obsidian 双链笔记，经 DeepTutor 实现远程访问与 AI 检索，每条带署名追溯。
 
+## 🚀 注册 WorkBuddy，装上你自己的赛博大脑
+
+本仓库所有 Skill 的运行宿主是 **[WorkBuddy](https://www.workbuddy.cn/events/invite?inviteCode=47xdw8xciykn)**——一个能读写本地文件、跑脚本、连 Docker 服务的 AI 助手。装上它，赛博大脑才能在对话里自动帮你沉淀知识。
+
+**👉 [点此注册 WorkBuddy](https://www.workbuddy.cn/events/invite?inviteCode=47xdw8xciykn)**，然后按下方「安装」三步接入 Obsidian + DeepTutor，几分钟跑通你的第一版赛博大脑。
+
 ## 赛博大脑能做什么
 
 - **自动沉淀** — 对话中识别有价值的内容，确认后整理入库，不用手动记
@@ -63,7 +69,7 @@ flowchart LR
 
 ## 前置条件
 
-1. [WorkBuddy](https://www.workbuddy.cn) 桌面端
+1. [WorkBuddy](https://www.workbuddy.cn/events/invite?inviteCode=47xdw8xciykn) 桌面端（[点此注册](https://www.workbuddy.cn/events/invite?inviteCode=47xdw8xciykn)）
 2. [Obsidian](https://obsidian.md) + 一个 vault
 3. [DeepTutor](https://github.com/HKUDS/DeepTutor)（Docker 部署），并把 vault 挂接为 `obsidian` 类型知识库
 
