@@ -75,14 +75,14 @@ def check_anchor(anchor: Any, primary: str, chapters: dict[str, str]) -> tuple[s
         return "review_missing_claim", "缺少 claim 字段", meta
     if not evidence:
         return "review_no_evidence", "缺少 evidence 原文片段；不可用数字散点命中代替回书核验", meta
-    if source_chapter not in chapters:
-        return "miss", f"来源章节「{source_chapter}」不存在于 chapters 目录", meta
-
     evidence_norm = normalize_text(evidence)
     if len(evidence_norm) < 8:
         return "review_evidence_too_short", "证据片段少于8个有效字符，定位能力不足", meta
-    if evidence_norm not in normalize_text(chapters[source_chapter]):
-        # A missing primary-chapter hit may still exist elsewhere in the book.
+
+    primary_hit = source_chapter in chapters and evidence_norm in normalize_text(chapters[source_chapter])
+    if not primary_hit:
+        # If declared chapter is wrong or the excerpt is absent there, search the
+        # whole book and retain the actual chapter as a cross-chapter B review.
         cross_hits = [chapter for chapter, chapter_text in chapters.items()
                       if evidence_norm in normalize_text(chapter_text)]
         if not cross_hits:
