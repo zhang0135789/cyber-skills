@@ -116,6 +116,28 @@ cp -r cyber-skills/skills/knowledge-vault ~/.workbuddy/skills/knowledge-vault
 
 > 用户级 `~/.workbuddy/skills/<技能名>/` 全项目通用；项目级 `<项目>/.workbuddy/skills/<技能名>/` 仅团队共享。
 
+### 书籍蒸馏与口播二创（共享模块安装）
+
+`book-distill` 与 `oral-copy-rewrite` 是两条独立工作流，只共同读取 `skills/_shared/short-video-core/CORE.md` 中的通用口播表达标准。安装其中任意一个技能时，也要把 `_shared` 目录复制到 WorkBuddy skills 目录的同级位置；`_shared` 本身不是独立 Skill。
+
+Windows (PowerShell)：
+
+```powershell
+Copy-Item -Recurse cyber-skills/skills/_shared "$HOME/.workbuddy/skills/_shared"
+Copy-Item -Recurse cyber-skills/skills/book-distill "$HOME/.workbuddy/skills/book-distill"
+Copy-Item -Recurse cyber-skills/skills/oral-copy-rewrite "$HOME/.workbuddy/skills/oral-copy-rewrite"
+```
+
+macOS / Linux：
+
+```bash
+cp -r cyber-skills/skills/_shared ~/.workbuddy/skills/_shared
+cp -r cyber-skills/skills/book-distill ~/.workbuddy/skills/book-distill
+cp -r cyber-skills/skills/oral-copy-rewrite ~/.workbuddy/skills/oral-copy-rewrite
+```
+
+两个技能的来源边界、长度阈值、账号参数、专属脚本和审计规则各自维护；安装共享模块不会把它们合并成一条流水线。
+
 ### 升级（拉最新版）
 
 一键升级脚本（仓库根目录 `update-skill.ps1` / `update-skill.sh`）：
