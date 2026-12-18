@@ -56,6 +56,14 @@ class VerifyAnchorsTests(unittest.TestCase):
         self.assertEqual(status, "cross")
         self.assertEqual(meta["source_chapter"], "ch02")
 
+
+    def test_invalid_source_chapter_still_searches_book_wide(self):
+        anchor = {"claim": "某项比例达到40%", "source_chapter": "ch99",
+                  "page": "p. 2", "evidence": "2003年，某项比例达到40%。"}
+        status, _, meta = check_anchor(anchor, "ch01", self.chapters)
+        self.assertEqual(status, "cross")
+        self.assertEqual(meta["source_chapter"], "ch02")
+
     def test_chinese_number_requires_human_review(self):
         anchor = {"claim": "比例达到四成", "source_chapter": "ch02",
                   "page": "p. 2", "evidence": "2003年，某项比例达到40%。"}
