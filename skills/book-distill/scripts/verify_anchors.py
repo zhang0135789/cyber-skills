@@ -134,9 +134,13 @@ def main() -> int:
             continue
         episode = item.get("episode", "?")
         primary = str(item.get("chapter", ""))
-        anchors = item.get("anchors", [])
-        if not isinstance(anchors, list):
-            anchors = []
+        anchors = item.get("anchors")
+        if not isinstance(anchors, list) or not anchors:
+            report.append({"episode": episode, "primary_chapter": primary,
+                           "status": "review_missing_anchors",
+                           "detail": "本期 anchors 缺失或为空；不能以零条锚点视为自动通过"})
+            exit_code = max(exit_code, 1)
+            continue
         for anchor in anchors:
             status, detail, meta = check_anchor(anchor, primary, chapters)
             claim = anchor if isinstance(anchor, str) else anchor.get("claim", "") if isinstance(anchor, dict) else str(anchor)
