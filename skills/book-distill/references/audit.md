@@ -42,7 +42,7 @@ python scripts/verify_anchors.py --chapters-dir ./chapters --anchors ./anchors.j
 5. 版权：引用密度 ≤20% 只是编辑预警，不代表法律安全。检查必要性、准确性、上下文、转述独立性；禁止逐句近似改写或照搬原文结构。
 6. 改写边界：可压缩、重排和换视角，不得改变人物身份、事件顺序、因果关系、数据口径和结果。
 
-未安装 oral-copy-rewrite 时，仍执行以上规则，不得跳过书籍专属审计。
+本 SOP 是 book-distill 自身的专属审计流程；共享写作底座只补充表达标准，不依赖安装或调用 oral-copy-rewrite。
 
 ## 第三轮：机检定位与人工终审
 
