@@ -1,5 +1,13 @@
 # Changelog — book-distill
 
+## 0.3.1
+
+- manuscript_check.py 移植讲解腔四检（2026-12-18 GPT对照稿实测，oral-copy-rewrite rules二十一节联动）：复述承接开场 C、讲解腔句式 C（引语解读框架/情绪标注/升华合唱）、设问>5 B、首句 hedging B；引语一律豁免。
+- 新增口播时长估算输出（@4.7字/秒，抖音生死线 130 秒；JSON 输出含 est_seconds）。
+- CTA 启发式增加「下一期…？」预告悬念问句豁免（系列定版结尾型，不再误报缺结尾CTA）。
+- audit.md 第三轮补讲解腔覆盖说明与抖音主线 `--max-words 650` 建议。
+- 恢复蒸馏中立性铁律在 oral-copy-rewrite rules 的归口引用（第二十节），细则归属本技能。
+
 ## 0.3.0
 
 - verify_anchors.py 改为原文证据片段驱动；旧版字符串锚点降级为人工复核，不再因数字 token 分散命中而自动 PASS。
