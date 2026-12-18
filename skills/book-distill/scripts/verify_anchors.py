@@ -119,8 +119,8 @@ def main() -> int:
             return 3
         with open(args.anchors, encoding="utf-8-sig") as handle:
             items = json.load(handle)
-        if not isinstance(items, list):
-            raise ValueError("anchors.json 顶层必须是数组")
+        if not isinstance(items, list) or not items:
+            raise ValueError("anchors.json 顶层必须是非空数组；零锚点不得自动通过")
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 3
