@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -63,6 +66,19 @@ class VerifyAnchorsTests(unittest.TestCase):
         status, _, meta = check_anchor(anchor, "ch01", self.chapters)
         self.assertEqual(status, "cross")
         self.assertEqual(meta["source_chapter"], "ch02")
+
+
+    def test_empty_manifest_returns_error(self):
+        manifest = self.root / "anchors.json"
+        manifest.write_text("[]", encoding="utf-8")
+        script = Path(__file__).resolve().parents[1] / "scripts" / "verify_anchors.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "--chapters-dir", str(self.root),
+             "--anchors", str(manifest)],
+            capture_output=True, text=True, encoding="utf-8"
+        )
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("非空数组", result.stderr)
 
     def test_chinese_number_requires_human_review(self):
         anchor = {"claim": "比例达到四成", "source_chapter": "ch02",
