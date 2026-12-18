@@ -1,6 +1,6 @@
 ---
 name: book-distill
-version: 0.2.1
+version: 0.3.0
 description: 书籍蒸馏成系列视频文案技能（纪实类全文先行，叙事/方法论留占位）。当用户给一本书/书稿/章节文本，要求按章蒸馏成口播视频文案、做系列合集规划、梳理金句与案例、逐期成稿并审计时使用。流程：章节预处理→先验快照→蒸馏三层产物（事件+数字锚点/金句digest/案例地图）→系列规划→逐期成稿→三轮审计（锚点回书核验+成稿机检 manuscript_check.py）→成稿交付。与 oral-copy-rewrite（文案二创加工）配合使用：本skill管流程与验货，文案层标准复用其规则。用户说「机检/机审成稿」直接跑 scripts/manuscript_check.py。
 agent_created: true
 ---

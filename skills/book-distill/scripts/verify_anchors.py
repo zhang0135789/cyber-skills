@@ -1,93 +1,167 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""数字锚点回书核验工具（book-distill 第一轮审计用）
+"""Book-distill source-evidence verifier.
 
-用法:
-    python verify_anchors.py --chapters-dir ./chapters --anchors anchors.json [--out report.json]
+New anchors.json format: each anchor object has claim, source_chapter, evidence,
+and page or paragraph_id. Legacy string anchors are accepted as manual-review
+items only; they are never reported as verified.
 
-anchors.json 格式:
-[
-  {"episode": 2, "chapter": "ch05",
-   "anchors": ["起薪5年+3000日元 vs 初中生+2.3万", "每2.7人1个背300万日元贷款"]}
-]
-
-逻辑:
-  1. 从锚点句提取数字token，先在主标章检索（文本去空白比对）
-  2. 未命中 -> 全书检索（跨章命中=合法，标注来源章，降为B级通过）
-  3. 仍未命中 -> 报错（C级，需整改为书内实数或删除）
-  4. 非数字关键词（如「兰伯西」「平成三大崩溃」）整词检索主标章，未命中查全书
-
-退出码: 0=全部命中  1=存在未命中
+Statuses: hit=source evidence/numbers/locator found; cross=source found outside
+the primary chapter (B); review_*=human review needed (B); miss=evidence absent (C).
+Exit codes: 0=all hit; 1=review/cross-chapter; 2=evidence miss; 3=input error.
 """
-import argparse, json, os, re, sys
+from __future__ import annotations
+import argparse
+import json
+import os
+import re
+import sys
+import unicodedata
+from decimal import Decimal
+from typing import Any
+
+_NUMBER_RE = re.compile(
+    r"(?P<num>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+    r"(?P<unit>万亿|千亿|百亿|十亿|亿|千万|百万|十万|万|千|百)?(?P<pct>%)?"
+)
+_UNIT = {
+    "": Decimal("1"), "百": Decimal("100"), "千": Decimal("1000"),
+    "万": Decimal("10000"), "十万": Decimal("100000"),
+    "百万": Decimal("1000000"), "千万": Decimal("10000000"),
+    "亿": Decimal("100000000"), "十亿": Decimal("1000000000"),
+    "百亿": Decimal("10000000000"), "千亿": Decimal("100000000000"),
+    "万亿": Decimal("1000000000000"),
+}
 
 
-def norm(path):
-    with open(path, encoding='utf-8', errors='ignore') as f:
-        return re.sub(r'\s', '', f.read())
+def normalize_text(value: str) -> str:
+    value = unicodedata.normalize("NFKC", value)
+    return "".join(ch for ch in value if not ch.isspace() and not unicodedata.category(ch).startswith("P"))
 
 
-def load_chapters(chapters_dir):
+def numeric_facts(value: str) -> list[tuple[str, str]]:
+    result = []
+    for match in _NUMBER_RE.finditer(unicodedata.normalize("NFKC", value)):
+        number = Decimal(match.group("num").replace(",", "")) * _UNIT[match.group("unit") or ""]
+        result.append(("percent" if match.group("pct") else "number", format(number.normalize(), "f")))
+    return result
+
+
+def load_chapters(chapters_dir: str) -> dict[str, str]:
     chapters = {}
-    for fn in sorted(os.listdir(chapters_dir)):
-        m = re.match(r'(ch\d+)', fn)
-        if m and fn.endswith('.txt'):
-            chapters[m.group(1)] = norm(os.path.join(chapters_dir, fn))
+    for filename in sorted(os.listdir(chapters_dir)):
+        match = re.match(r"(ch\d+)", filename)
+        if match and filename.endswith(".txt"):
+            with open(os.path.join(chapters_dir, filename), encoding="utf-8", errors="replace") as handle:
+                chapters[match.group(1)] = handle.read()
     return chapters
 
 
-def check_anchor(anchor, primary, chapters):
-    """返回 (status, detail)。status: hit / cross / miss"""
-    tokens = set(re.findall(r'\d+\.?\d*', anchor))
-    words = re.findall(r'[\u4e00-\u9fa5]{4,8}(?=案|崩溃|制度|保险|危机|效应|陷阱|三角)', anchor)
-    checks = [(t, True) for t in tokens] + [(w, False) for w in set(words)]
-    if not checks:
-        return 'hit', '无数token，跳过（人工复核）'
-    miss_in_primary = [t for t, _ in checks if t not in chapters.get(primary, '')]
-    if not miss_in_primary:
-        return 'hit', '主标章全部命中'
-    cross = []
-    for t in miss_in_primary:
-        where = [c for c, txt in chapters.items() if t in txt]
-        if not where:
-            return 'miss', f'「{t}」全书未命中'
-        cross.append(f'「{t}」→{",".join(where)}')
-    return 'cross', '跨章命中: ' + '；'.join(cross)
+def check_anchor(anchor: Any, primary: str, chapters: dict[str, str]) -> tuple[str, str, dict[str, Any]]:
+    if isinstance(anchor, str):
+        return "review_no_evidence", "旧版字符串锚点没有原文证据字段，不能自动判命中", {}
+    if not isinstance(anchor, dict):
+        return "review_invalid_format", "锚点必须是字符串（旧格式人工复核）或对象", {}
+
+    claim = str(anchor.get("claim", "")).strip()
+    evidence = str(anchor.get("evidence", "")).strip()
+    source_chapter = str(anchor.get("source_chapter") or primary).strip()
+    locator = str(anchor.get("page") or anchor.get("paragraph_id") or anchor.get("locator") or "").strip()
+    meta = {"claim": claim, "source_chapter": source_chapter,
+            "page": anchor.get("page"), "paragraph_id": anchor.get("paragraph_id"),
+            "evidence": evidence}
+
+    if not claim:
+        return "review_missing_claim", "缺少 claim 字段", meta
+    if not evidence:
+        return "review_no_evidence", "缺少 evidence 原文片段；不可用数字散点命中代替回书核验", meta
+    if source_chapter not in chapters:
+        return "miss", f"来源章节「{source_chapter}」不存在于 chapters 目录", meta
+
+    evidence_norm = normalize_text(evidence)
+    if len(evidence_norm) < 8:
+        return "review_evidence_too_short", "证据片段少于8个有效字符，定位能力不足", meta
+    if evidence_norm not in normalize_text(chapters[source_chapter]):
+        # A missing primary-chapter hit may still exist elsewhere in the book.
+        cross_hits = [chapter for chapter, chapter_text in chapters.items()
+                      if evidence_norm in normalize_text(chapter_text)]
+        if not cross_hits:
+            return "miss", f"原文证据片段未在 {source_chapter} 找到（全书检索也未命中）", meta
+        source_chapter = cross_hits[0]
+        meta["source_chapter"] = source_chapter
+
+    claim_numbers = numeric_facts(claim)
+    evidence_numbers = numeric_facts(evidence)
+    if claim_numbers and not all(number in evidence_numbers for number in claim_numbers):
+        return "review_number_mismatch", (
+            f"claim 数字 {claim_numbers} 未全部出现在证据片段数字 {evidence_numbers} 中；"
+            "检查单位换算、口径或锚点是否写错"
+        ), meta
+    if not claim_numbers:
+        return "review_non_arabic_number", "未识别到阿拉伯数字；中文数字/分数/口径仍需人工逐项核对", meta
+    if not locator:
+        return "review_missing_locator", "证据片段命中，但缺 page / paragraph_id 定位信息", meta
+    if primary and source_chapter != primary:
+        return "cross", f"证据在 {source_chapter} 命中，和主标章 {primary} 不同；需人工复核语境并标为B", meta
+    return "hit", f"原文证据、数字与定位均在 {source_chapter} 命中", meta
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--chapters-dir', required=True)
-    ap.add_argument('--anchors', required=True, help='anchors.json 路径')
-    ap.add_argument('--out', help='报告输出 json 路径')
-    args = ap.parse_args()
+def main() -> int:
+    parser = argparse.ArgumentParser(description="数字锚点回书核验：以原文证据片段为核验对象")
+    parser.add_argument("--chapters-dir", required=True)
+    parser.add_argument("--anchors", required=True, help="anchors.json 路径")
+    parser.add_argument("--out", help="报告输出 JSON 路径")
+    args = parser.parse_args()
+    try:
+        chapters = load_chapters(args.chapters_dir)
+        if not chapters:
+            print("[ERROR] chapters 目录为空或命名不符 chNN.txt", file=sys.stderr)
+            return 3
+        with open(args.anchors, encoding="utf-8-sig") as handle:
+            items = json.load(handle)
+        if not isinstance(items, list):
+            raise ValueError("anchors.json 顶层必须是数组")
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 3
 
-    chapters = load_chapters(args.chapters_dir)
-    if not chapters:
-        sys.exit('chapters 目录为空或命名不符 chNN.txt')
-    items = json.load(open(args.anchors, encoding='utf-8'))
-
-    report, has_miss = [], False
+    report = []
+    exit_code = 0
     for item in items:
-        ep, ch = item['episode'], item.get('chapter', '')
-        for a in item['anchors']:
-            status, detail = check_anchor(a, ch, chapters)
-            mark = {'hit': 'OK', 'cross': 'CROSS', 'miss': 'MISS'}[status]
-            if status == 'miss':
-                has_miss = True
-            line = f"期{ep}({ch}) [{mark}] {a[:50]} | {detail}"
-            print(('✅ ' if status != 'miss' else '❌ ') + line)
-            report.append({'episode': ep, 'chapter': ch, 'anchor': a,
-                           'status': status, 'detail': detail})
+        if not isinstance(item, dict):
+            report.append({"status": "review_invalid_item", "detail": "期条目必须是对象"})
+            exit_code = max(exit_code, 1)
+            continue
+        episode = item.get("episode", "?")
+        primary = str(item.get("chapter", ""))
+        anchors = item.get("anchors", [])
+        if not isinstance(anchors, list):
+            anchors = []
+        for anchor in anchors:
+            status, detail, meta = check_anchor(anchor, primary, chapters)
+            claim = anchor if isinstance(anchor, str) else anchor.get("claim", "") if isinstance(anchor, dict) else str(anchor)
+            report.append({"episode": episode, "primary_chapter": primary,
+                           "anchor": claim, "status": status, "detail": detail, **meta})
+            level = "A候选" if status == "hit" else "C待整改" if status == "miss" else "B人工复核"
+            icon = "✅" if status == "hit" else "❌" if status == "miss" else "⚠️"
+            print(f"{icon} 期{episode}({primary}) [{level}/{status}] {str(claim)[:50]} | {detail}")
+            if status == "miss":
+                exit_code = 2
+            elif status != "hit":
+                exit_code = max(exit_code, 1)
 
     total = len(report)
-    hits = sum(1 for r in report if r['status'] != 'miss')
-    print(f'\n锚点 {total} 条：命中 {hits}（含跨章 {sum(1 for r in report if r["status"]=="cross")}），未命中 {total-hits}')
+    hits = sum(row.get("status") == "hit" for row in report)
+    crosses = sum(row.get("status") == "cross" for row in report)
+    misses = sum(row.get("status") == "miss" for row in report)
+    reviews = total - hits - misses
+    print(f"\n锚点 {total} 条：证据完整命中 {hits}，跨章待复核 {crosses}，其他人工复核 {reviews}，证据未命中 {misses}")
     if args.out:
-        json.dump(report, open(args.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        print('报告已存:', args.out)
-    sys.exit(1 if has_miss else 0)
+        with open(args.out, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, ensure_ascii=False, indent=2)
+        print("报告已存:", args.out)
+    return exit_code
 
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    sys.exit(main())

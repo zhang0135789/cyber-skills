@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""金句/名场面摘录工具（book-distill 阶段②金句digest用）
+"""原文表达候选提取器（book-distill 阶段②候选 digest 用）
 
 用法:
     python extract_golden_lines.py --chapters-dir ./chapters [--per-chapter 20] [--out digest.txt]
@@ -10,7 +10,7 @@
   - 按句切分，筛选含人生/时代/命运类关键词且长度15-90字的句子
   - 去重保序，每章取前 N 句，输出按章分节的 digest
 
-输出为素材底稿，使用前需人工复核；金句引用后必须接白话解读。
+输出只是关键词候选，不是语义排序或金句判断。使用前必须人工复核前后文、作者语气、限定条件与来源位置；直接引用需逐字比对。
 """
 import argparse, os, re
 
@@ -45,11 +45,11 @@ def main():
                 seen.add(s[:12])
                 picked.append(s)
         out.append(f'===== {m.group(1)} =====\n' + '\n'.join(picked[:args.per_chapter]))
-        print(f'{m.group(1)}: 摘录 {min(len(picked), args.per_chapter)} 句')
+        print(f'{m.group(1)}: 候选 {min(len(picked), args.per_chapter)} 句（待人工复核）')
 
     with open(args.out, 'w', encoding='utf-8') as f:
         f.write('\n\n'.join(out))
-    print('digest 已存:', args.out)
+    print('候选 digest 已存:', args.out)
 
 
 if __name__ == '__main__':
