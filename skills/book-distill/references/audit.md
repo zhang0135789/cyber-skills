@@ -24,7 +24,7 @@ python scripts/verify_anchors.py --chapters-dir ./chapters --anchors ./anchors.j
 |---|---|---|
 | hit | 原文证据、数字和定位均在主标章命中 | A 候选，仍需人工确认语义与口径 |
 | cross | 原文证据在其他章节命中 | B；核对上下文并修正来源章 |
-| review_* | 缺证据、缺定位、数字不一致或中文数字等自动能力不足 | B；人工回书 |
+| review_* | 缺证据、缺定位、数字不一致、中文数字或本期锚点列表为空等自动能力不足 | B；人工回书 |
 | miss | 原文证据全书未命中或来源文件无法定位 | C；改正或删除 |
 
 旧版字符串锚点会标为 review_no_evidence，不自动 PASS。即使 hit，也只证明证据片段可定位，不证明它足以支持整条主张。
