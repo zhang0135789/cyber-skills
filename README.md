@@ -89,6 +89,7 @@ flowchart LR
 | [语音合成 (omnivoice-tts)](./skills/omnivoice-tts) | 本地 TTS + 音色克隆（docker :7842），SRT 时间轴批量解说轨，配音产线 | ✅ 可用 |
 | [口播二创 (oral-copy-rewrite)](./skills/oral-copy-rewrite) | 短视频口播文案二次创作加工：查重→体检（钩子8点/数字核实/AI味）→分级加工（A校对/B优化/C复刻）→交付+入库 | ✅ 可用 |
 | [书籍蒸馏 (book-distill)](./skills/book-distill) | 一本书→系列视频文案产线：章节预处理→三层蒸馏（锚点/金句/案例）→系列规划→逐期成稿→三轮审计（锚点回书脚本核验）；与口播二创结合使用 | ✅ 可用（纪实类，叙事/方法论占位） |
+| [自动发布 (auto-publish)](./skills/auto-publish) | 一稿多发五平台：公众号图文（2026-12-18 实战闭环）/小红书/抖音/视频号/快手——写稿质检 9 项→AI 配图→排版→登录态管理→发表/草稿/定时，底层接 social-auto-upload | ✅ 可用 |
 
 > 新技能会持续加到 `skills/` 下，star 一下不错过。
 
