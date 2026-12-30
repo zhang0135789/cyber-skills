@@ -15,6 +15,9 @@ services:
       KB_HOST_VAULT: "D:/work/obsidian/贾维斯"
       KB_API_PORT: "3783"
       KB_API_TOKEN: "${KB_API_TOKEN:?Existing KB_API_TOKEN must be supplied}"
+      # v0.4.0 语义检索（可选）：Ollama bge-m3 嵌入端点与模型名，不设则用内置默认
+      # KB_EMBED_URL: "http://host.docker.internal:11434/api/embed"
+      # KB_EMBED_MODEL: "bge-m3"
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUNBUFFERED: "1"
       TZ: Asia/Shanghai

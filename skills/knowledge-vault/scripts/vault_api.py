@@ -31,9 +31,182 @@ VAULT = Path(os.environ.get("KB_VAULT", r"D:\work\obsidian\贾维斯"))
 PORT = int(os.environ.get("KB_API_PORT", "3783"))
 TOKEN = os.environ.get("KB_API_TOKEN", "")
 HOST_VAULT = os.environ.get("KB_HOST_VAULT", "")
-API_VERSION = "0.2.1"
+API_VERSION = "0.3.0"
 
-KEEP_VERSIONS = 10
+KEEP_VERSIONS = 50
+
+# ---- v0.3 语义检索（bge-m3，向量缓存只写 .kb_vectors，不碰笔记原文）----
+EMBED_URL = os.environ.get("KB_EMBED_URL", "http://192.168.2.60:11434/api/embed")
+EMBED_MODEL = os.environ.get("KB_EMBED_MODEL", "bge-m3")
+VEC_DIR = None  # 延迟初始化：VAULT / ".kb_vectors"
+
+
+def _vec_dir():
+    global VEC_DIR
+    if VEC_DIR is None:
+        VEC_DIR = VAULT / ".kb_vectors"
+        VEC_DIR.mkdir(parents=True, exist_ok=True)
+    return VEC_DIR
+
+
+def _cache_name(rel_path):
+    import hashlib
+    return hashlib.md5(rel_path.encode("utf-8")).hexdigest() + ".json"
+
+
+def _strip_fm(text):
+    _, body = parse_fm(text)
+    return body
+
+
+def _chunks(text, size=400):
+    """按标题/空行分段，合并到 ~size 字；过长段落硬切。"""
+    text = _strip_fm(text)
+    paras = [x.strip() for x in re.split(r"\n\s*\n", text) if x.strip() and not x.strip().startswith("```")]
+    out, buf = [], ""
+    for pa in paras:
+        if len(pa) > size * 2:
+            if buf:
+                out.append(buf)
+                buf = ""
+            for i in range(0, len(pa), size):
+                out.append(pa[i:i + size])
+            continue
+        if len(buf) + len(pa) > size:
+            out.append(buf)
+            buf = pa
+        else:
+            buf = (buf + "\n" + pa).strip()
+    if buf:
+        out.append(buf)
+    return out or ([text[:size]] if text else [])
+
+
+def _embed(texts):
+    """调 Ollama /api/embed，返回向量列表。分批防超时。"""
+    import urllib.request
+    vecs = []
+    for i in range(0, len(texts), 32):
+        batch = texts[i:i + 32]
+        req = urllib.request.Request(
+            EMBED_URL,
+            data=json.dumps({"model": EMBED_MODEL, "input": batch}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=120) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        vecs.extend(data["embeddings"])
+    return vecs
+
+
+def _cosine(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    na = sum(x * x for x in a) ** 0.5
+    nb = sum(x * x for x in b) ** 0.5
+    return dot / (na * nb) if na and nb else 0.0
+
+
+def _note_entry(p):
+    """计算单条笔记的分块+向量。"""
+    try:
+        text = p.read_text(encoding="utf-8")
+    except Exception:
+        return None
+    chunks = _chunks(text)
+    if not chunks:
+        return None
+    try:
+        vecs = _embed(chunks)
+    except Exception:
+        return None
+    return {
+        "path": str(p.relative_to(VAULT)),
+        "mtime": p.stat().st_mtime,
+        "chunks": [
+            {"text": c[:160], "vec": v} for c, v in zip(chunks, vecs)
+        ],
+    }
+
+
+def _load_entry(p, rel):
+    """读缓存；缺失或过期时重算并落盘（懒更新）。"""
+    cf = _vec_dir() / _cache_name(rel)
+    mtime = p.stat().st_mtime
+    try:
+        if cf.exists():
+            entry = json.loads(cf.read_text(encoding="utf-8"))
+            if entry.get("mtime") == mtime:
+                return entry
+    except Exception:
+        pass
+    entry = _note_entry(p)
+    if entry:
+        try:
+            cf.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+    return entry
+
+
+def op_reindex():
+    """全量重建向量缓存。"""
+    notes = all_notes()
+    done, fail = 0, []
+    for p in notes:
+        rel = str(p.relative_to(VAULT))
+        entry = _note_entry(p)
+        if entry:
+            try:
+                (_vec_dir() / _cache_name(rel)).write_text(
+                    json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+                done += 1
+            except Exception:
+                fail.append(rel)
+        else:
+            fail.append(rel)
+    return {"status": "done", "indexed": done, "total": len(notes), "failed": fail[:20]}
+
+
+def op_search_semantic(q, top=8):
+    """语义检索：查询嵌入 + 全库余弦相似度（懒更新过期缓存）。"""
+    if not (q or "").strip():
+        return []
+    qvec = _embed([q])[0]
+    scored = []
+    for p in all_notes():
+        rel = str(p.relative_to(VAULT))
+        entry = _load_entry(p, rel)
+        if not entry:
+            continue
+        best = max((_cosine(qvec, ch["vec"]) for ch in entry["chunks"]), default=0.0)
+        scored.append({"path": rel, "score": round(best, 4),
+                       "snippet": entry["chunks"][0]["text"]})
+    scored.sort(key=lambda x: -x["score"])
+    return scored[:max(1, min(int(top), 30))]
+
+
+def op_audit():
+    """健康检查：坏双链 / 缺 frontmatter。只读不改。"""
+    notes = all_notes()
+    stems = {p.stem for p in notes}
+    link_pat = re.compile(r"\[\[([^\]|#]+)")
+    broken, no_fm = [], []
+    for p in notes:
+        try:
+            text = p.read_text(encoding="utf-8")
+        except Exception:
+            continue
+        rel = str(p.relative_to(VAULT))
+        if not text.startswith("---"):
+            no_fm.append(rel)
+        for m in link_pat.finditer(text):
+            tgt = m.group(1).strip()
+            if tgt and tgt not in stems and "/" not in tgt and tgt not in (
+                    "https://", "http://") and not tgt.startswith("http"):
+                broken.append({"from": rel, "target": tgt})
+    return {"notes": len(notes), "broken_links": broken[:100],
+            "broken_count": len(broken), "missing_frontmatter": no_fm[:50],
+            "missing_fm_count": len(no_fm)}
 
 
 class AmbiguousNote(Exception):
@@ -334,6 +507,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, op_backlinks(q.get("name", [""])[0]))
             elif p.path == "/dedup":
                 self._send(200, op_dedup(q.get("q", [""])[0]))
+            elif p.path == "/search_semantic":
+                self._send(200, op_search_semantic(q.get("q", [""])[0], q.get("top", ["8"])[0]))
+            elif p.path == "/reindex":
+                self._send(200, op_reindex())
+            elif p.path == "/audit":
+                self._send(200, op_audit())
             else:
                 self._send(404, {"error": "not found"})
         except Exception as e:

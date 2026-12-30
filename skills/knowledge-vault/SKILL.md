@@ -1,6 +1,6 @@
 ---
 name: knowledge-vault
-version: 0.3.0
+version: 0.4.0
 description: 赛博大脑——个人知识库桥梁 skill。把对话中的核心知识、信息、习惯、技能、重要资料整理成 Obsidian 双链笔记写入本地 vault，经 DeepTutor 实现远程访问与 AI 检索；对话中可链接、修订、增量补充、双链关联、合并去重。当用户说"上载/上传/存一下/存入知识库/入库/记进知识库/查知识库/升级知识库/链接知识库/赛博大脑/升级赛博大脑/升级skill"，或对话中出现值得长期沉淀的核心知识、可复用技能、用户习惯、重要决策、踩坑经验，或用户发来 URL/网页资料（走 defuddle 提纯入库）时触发。
 agent_created: true
 ---
@@ -137,6 +137,20 @@ python scripts/kb_ops.py dedup "<拟用标题>"
 - 修订时用 `update --by <修订者>`，自动追加到 `contributors` 列表，形成修订追溯链
 - 目的：任意条目可回溯"谁加的、谁改过、从哪来"
 
+## 语义检索与健康检查（v0.4.0）
+
+vault_api 在原有 8 个接口外新增 3 个只读接口（老接口零改动，完全向后兼容）：
+
+| 接口 | 说明 |
+|------|------|
+| `GET /search_semantic?q=<意思描述>&top=8` | 语义检索：查询经 bge-m3 嵌入后与全库余弦相似度，按意思匹配而非字面命中 |
+| `GET /reindex` | 全量重建向量缓存（返回 indexed/total/failed） |
+| `GET /audit` | 全库健康检查：坏双链、缺 frontmatter 清单（只读不改） |
+
+设计铁律：**md 文件是唯一真相**。向量缓存只写 `<vault>/.kb_vectors/`（可随时删除重建，不碰笔记原文）；长笔记按标题/段落做逻辑分片也只在向量层。新增/修改笔记无需手动重建——下次检索时懒更新过期缓存。首次部署后跑一次 `/reindex` 建全量索引（千条级别约 10-15 分钟，取决于嵌入服务速度）。
+
+涉及模型与部署教程见 `references/semantic-search.md`。
+
 ## 远程访问
 
 知识库具备三层访问入口，按需启用：
@@ -198,7 +212,7 @@ python scripts/kb_ops.py upgrade                    # 自升级：从 GitHub 拉
 **关键口径（Errno 13 教训）**：
 - compose 中 `user: "1000:1000"` 必须与 vault 文件属主一致——Docker Desktop virtiofs 挂载严格按 POSIX 权限校验，且 `cap_drop: [ALL]` 下容器 root 也无法 chmod/chown 他属主文件。换机器部署时先用 `ls -ln` 看文件属主，再对齐 uid。
 - 服务"健康"≠"可写"。部署后或怀疑权限变化时执行 `python scripts/kb_ops.py probe`（config 自检也会自动探测写链路）。
-- 每次覆盖写之前 API 会自动把原文快照到 `<vault>/.kb_versions/<笔记名>/`（每条保留最近 10 份），误改可从那里找回。
+- 每次覆盖写之前 API 会自动把原文快照到 `<vault>/.kb_versions/<笔记名>/`（每条保留最近 50 份），误改可从那里找回。
 - 并发保护：update 默认带乐观锁（以 frontmatter `updated` 为版本令牌），读取后被其他会话改过会报版本冲突并给出指引；确认覆盖加 `--force`。
 
 ### 客户端（其他龙虾）
@@ -236,6 +250,7 @@ vault 已被 DeepTutor 登记为 `obsidian-vault` 知识库（id `admin:kb:obsid
 
 ## 参考资源
 
+- `references/semantic-search.md` — 语义检索与模型部署教程（Ollama + bge-m3 + 可选 LLM）
 - `references/note-template.md` — 笔记模板与 frontmatter 规范
 - `references/obsidian-syntax.md` — Obsidian 语法速查（wikilink/embed/callout/property，吸收官方）
 - `references/classify-rules.md` — 自动归类体系（主题/目录/MOC/关键词，可自改）
