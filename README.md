@@ -1,6 +1,8 @@
 # 🧠 赛博大脑 · Cyber Skills
 
-> 当前版本 **v0.0.1**（入库工作流 / 署名追溯 / 远程写入 / 自动归类 / 公网访问）
+> 当前版本 **v0.4.0**（入库工作流 / 署名追溯 / 远程写入 / 自动归类 / 公网访问 / **语义检索** / **全库体检**）
+>
+> 🆕 v0.4.0：赛博大脑学会“听懂人话”——新增 **bge-m3 语义检索**（按意思找笔记，不再依赖字面命中）、`/reindex` 向量索引、`/audit` 坏双链体检。详见 [CHANGELOG](./skills/knowledge-vault/CHANGELOG.md)。
 
 > 把 WorkBuddy 对话变成你的外置赛博大脑——知识自动沉淀、双链成网、远程访问、AI 增强。
 
@@ -84,7 +86,7 @@ flowchart LR
 
 | 技能 | 定位 | 状态 |
 |------|------|------|
-| [赛博大脑 (knowledge-vault)](./skills/knowledge-vault) | 对话↔Obsidian vault↔DeepTutor，6步入库 + 署名追溯 | ✅ 可用 |
+| [赛博大脑 (knowledge-vault)](./skills/knowledge-vault) | 对话↔Obsidian vault↔DeepTutor，6步入库 + 署名追溯 + **语义检索**（bge-m3 意思匹配）+ 坏双链体检 | ✅ 可用（v0.4.0） |
 | [投资研究 (investment-research)](./skills/investment-research) | 巴菲特/芒格/段永平/李录四大师投研，强制结论 + 反偏见 + 金融严谨性 | ✅ 可用 |
 | [语音合成 (omnivoice-tts)](./skills/omnivoice-tts) | 本地 TTS + 音色克隆（docker :7842），SRT 时间轴批量解说轨，配音产线 | ✅ 可用 |
 | [口播二创 (oral-copy-rewrite)](./skills/oral-copy-rewrite) | 短视频口播文案二次创作加工：查重→体检（钩子8点/数字核实/AI味）→分级加工（A校对/B优化/C复刻）→交付+入库 | ✅ 可用 |
