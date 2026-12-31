@@ -14,7 +14,7 @@ vault_upload.py — 赛博大脑统一上载入口（v0.3.0 起内置本 skill�
 
 配置（环境变量）：
   KB_API_TOKEN   写入 API 鉴权 token（服务器侧已 setx；缺省报错退出，绝不硬编码）
-  KB_REMOTE_URL  写入 API 地址，默认 http://127.0.0.1:3783
+  KB_REMOTE_URL  写入 API 地址，默认 http://127.0.0.1:3783（统一入口）
   KB_AUTHOR      默认署名，缺省 "龙虾"
 
 退出码：0 成功 / 1 参数或环境错误 / 2 查重命中（未上载）/ 3 API 异常
@@ -123,7 +123,7 @@ def main() -> int:
         "author": args.author or DEFAULT_AUTHOR,
     }
     res = req("POST", "/add", payload)
-    print(f"[OK] 已入库《{args.title}》→ {args.dir}/ ｜ 本机 http://127.0.0.1:3782 ｜ 局域网 http://192.168.0.4:3782")
+    print(f"[OK] 已入库《{args.title}》→ {args.dir}/ ｜ 本机 http://127.0.0.1:3783 ｜ 局域网 http://192.168.0.4:3783")
     return 0
 
 

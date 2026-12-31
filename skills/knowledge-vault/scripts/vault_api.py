@@ -17,12 +17,19 @@ kb_ops.py 设 KB_REMOTE_URL 即走本 API。
   - 笔记名子串匹配多命中时返回 candidates，由调用方确认，避免改错文件
   - 覆盖写之前自动快照到 <vault>/.kb_versions/<笔记名>/，每条保留最近 10 份
   - PermissionError 返回修复指引（容器 uid 与文件属主不一致场景）
+
+v0.3.1 统一入口：无 token / WebSocket 请求透传给 KB_PROXY_URL（内网 DeepTutor）。
+v0.3.2 统一鉴权：全入口一把 token。X-API-Token 头 → vault 本体；?token= 首访
+（种 Cookie kb_token）或带该 Cookie → 透传 DeepTutor；无凭证 → 401。
 """
 import os
 import re
 import json
 import shutil
+import socket
 import datetime
+import urllib.request
+import urllib.error
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -31,8 +38,11 @@ VAULT = Path(os.environ.get("KB_VAULT", r"D:\work\obsidian\贾维斯"))
 PORT = int(os.environ.get("KB_API_PORT", "3783"))
 TOKEN = os.environ.get("KB_API_TOKEN", "")
 HOST_VAULT = os.environ.get("KB_HOST_VAULT", "")
-API_VERSION = "0.3.0"
+API_VERSION = "0.3.3"
 
+# ---- v0.3.1 统一入口代理：无 token / WebSocket 请求透传给内网 DeepTutor ----
+# KB_PROXY_URL 形如 http://deeptutor:3782（docker gateway 网络），空 = 不代理
+PROXY_URL = os.environ.get("KB_PROXY_URL", "")
 KEEP_VERSIONS = 50
 
 # ---- v0.3 语义检索（bge-m3，向量缓存只写 .kb_vectors，不碰笔记原文）----
@@ -282,6 +292,31 @@ def parse_fm(text):
     return fm, m.group(2)
 
 
+def parse_fm_stacked(text):
+    """v0.3.3 根治 frontmatter 堆叠：剥离头部多层 --- 块逐层合并（上层=新值优先）。
+    旧 bug 场景：客户端全量 content 把带旧 frontmatter 的原文传回，服务端再包一层 → 套娃。
+    每层之间允许任意空行；正文第一行若恰为 --- 分隔线会被误吞（body 内罕见，可接受）。"""
+    layers = []
+    body = text.lstrip("\ufeff\r\n")
+    for _ in range(16):  # 防御上限，正常最多 2 层
+        m = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n?(.*)$", body, re.DOTALL)
+        if not m:
+            break
+        fm = {}
+        for line in m.group(1).splitlines():
+            if ":" in line and not line.startswith((" ", "-")):
+                k, _, v = line.partition(":")
+                fm[k.strip()] = v.strip()
+        if not fm:
+            break
+        layers.append(fm)
+        body = m.group(2).lstrip("\r\n")
+    merged = {}
+    for fm in reversed(layers):  # 底层先入，顶层覆盖
+        merged.update(fm)
+    return merged, body, len(layers)
+
+
 def build_fm(meta):
     return "---\n" + "\n".join(f"{k}: {v}" for k, v in meta.items()) + "\n---"
 
@@ -348,6 +383,11 @@ def op_add(title, content, tags, links, subdir, source, author):
         "status": "active",
     }
     body = content or f"# {title}\n\n（待补充）\n"
+    # v0.3.3：content 自带 frontmatter 时剥离合并，杜绝创建即套娃
+    if body.lstrip().startswith("---"):
+        cfm, body, _ = parse_fm_stacked(body.lstrip())
+        for k, v in cfm.items():
+            meta.setdefault(k, v)
     if links:
         link_list = "\n".join(f"- [[{l.strip()}]]" for l in links.split(",") if l.strip())
         body += f"\n\n## 相关\n{link_list}\n"
@@ -363,7 +403,7 @@ def op_update(name, content, append, by, expected_updated=None):
     if not p:
         return {"error": "not found"}
     text = p.read_text(encoding="utf-8")
-    fm, body = parse_fm(text)
+    fm, body, _ = parse_fm_stacked(text)  # v0.3.3：读时自动剥历史堆叠层
     # 乐观锁：客户端携带 expected_updated 时校验版本，防止并发覆盖丢失改动
     if expected_updated and (fm.get("updated", "") or "") != expected_updated:
         return {
@@ -374,7 +414,10 @@ def op_update(name, content, append, by, expected_updated=None):
         }
     backup_note(p)
     if content:
-        body = content
+        cfm, cbody, _ = parse_fm_stacked(content)  # v0.3.3：content 自带 frontmatter 时剥离，键值仅补缺
+        body = cbody
+        for k, v in cfm.items():
+            fm.setdefault(k, v)
     if append:
         body = body.rstrip() + "\n\n" + append + "\n"
     fm["updated"] = now_iso()
@@ -386,6 +429,39 @@ def op_update(name, content, append, by, expected_updated=None):
         fm["contributors"] = "[" + ", ".join(clist) + "]"
     p.write_text(build_fm(fm) + "\n\n" + body, encoding="utf-8")
     return {"status": "updated", "updated": fm["updated"], "contributors": fm.get("contributors")}
+
+
+def op_repair(name):
+    """v0.3.3：修复历史 frontmatter 堆叠笔记（剥多层→合并为单层重写，写前快照）。"""
+    p, candidates = find_note_or_candidates(name)
+    if candidates:
+        return {"error": "ambiguous", "candidates": candidates}
+    if not p:
+        return {"error": "not found"}
+    text = p.read_text(encoding="utf-8")
+    fm, body, depth = parse_fm_stacked(text)
+    # repair 额外清扫滚进正文的旧 fm 块：仅当块内全部是 k: v 行才删，绝不碰正文与分隔线
+    def _strip_body_fm(s):
+        pat = re.compile(r"\n+---\r?\n((?:[^\n]*:[^\n]*\n)+)---\r?\n?", re.DOTALL if False else 0)
+        prev = None
+        while prev != s:
+            prev = s
+            m = pat.search(s)
+            if not m:
+                break
+            lines = [l for l in m.group(1).splitlines() if l.strip()]
+            if lines and all((":" in l) and not l.startswith((" ", "-")) for l in lines):
+                s = s[:m.start()] + "\n" + s[m.end():]
+            else:
+                break
+        return s
+    body = _strip_body_fm(body)
+    if depth <= 1:
+        return {"status": "clean", "path": str(p.relative_to(VAULT)), "layers": max(depth, 1)}
+    backup_note(p)
+    fm.setdefault("updated", now_iso())
+    p.write_text(build_fm(fm) + "\n\n" + body, encoding="utf-8")
+    return {"status": "repaired", "path": str(p.relative_to(VAULT)), "layers": depth}
 
 
 def op_link(src, dst):
@@ -473,6 +549,124 @@ def err_payload(e):
 
 
 class Handler(BaseHTTPRequestHandler):
+    # ---- v0.3.2 统一鉴权 + 分流：
+    #   X-API-Token 头命中 → vault 本体；?token=/Cookie kb_token 命中 → 透传 DeepTutor；否则 401
+    def _has_header_token(self):
+        return TOKEN and self.headers.get("X-API-Token") == TOKEN
+
+    def _token_ok(self):
+        if self._has_header_token():
+            return True
+        if not TOKEN:
+            return True
+        q = parse_qs(urlparse(self.path).query)
+        if q.get("token", [""])[0] == TOKEN:
+            return True
+        return f"kb_token={TOKEN}" in (self.headers.get("Cookie") or "")
+
+    def _deny(self):
+        self.send_response(401)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("WWW-Authenticate", "Token realm=\"knowledge-vault\"")
+        self.end_headers()
+        self.wfile.write(json.dumps({"error": "unauthorized",
+            "hint": "带 X-API-Token 头，或在浏览器地址后附 ?token=<KEY> 首访"}).encode("utf-8"))
+
+    def _wants_proxy(self):
+        if not PROXY_URL:
+            return False
+        return not self._has_header_token()
+
+    def _proxy_target(self):
+        u = urlparse(PROXY_URL)
+        return u.hostname, u.port or 80
+
+    def _proxy_http(self):
+        """无 token 的普通 HTTP 请求 → 转发 DeepTutor 并回流响应。"""
+        host, port = self._proxy_target()
+        n = int(self.headers.get("Content-Length", 0) or 0)
+        body = self.rfile.read(n) if n else None
+        fwd = {}
+        for k, v in self.headers.items():
+            if k.lower() in ("host", "connection", "content-length"):
+                continue
+            fwd[k] = v
+        fwd["Host"] = f"{host}:{port}"
+        req = urllib.request.Request(f"http://{host}:{port}{self.path}", data=body,
+                                     headers=fwd, method=self.command)
+        try:
+            resp = urllib.request.urlopen(req, timeout=600)
+            status, rheaders, rstream = resp.status, resp.headers, resp
+        except urllib.error.HTTPError as e:
+            status, rheaders, rstream = e.code, e.headers, e
+        except Exception as e:
+            self._send(502, {"error": f"proxy: {e}"})
+            return
+        self.send_response(status)
+        # ?token= 首访成功 → 种 Cookie，后续请求免带 token
+        q = parse_qs(urlparse(self.path).query)
+        if q.get("token", [""])[0] == TOKEN:
+            self.send_header("Set-Cookie", f"kb_token={TOKEN}; Path=/; Max-Age=31536000; SameSite=Lax")
+        for k, v in rheaders.items():
+            if k.lower() in ("transfer-encoding", "connection", "server", "date"):
+                continue
+            self.send_header(k, v)
+        self.send_header("Connection", "close")
+        self.end_headers()
+        try:
+            while True:
+                chunk = rstream.read(65536)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+        except Exception:
+            pass
+
+    def _proxy_ws(self):
+        """WebSocket 升级请求 → 裸 socket 双向隧道。"""
+        host, port = self._proxy_target()
+        try:
+            up = socket.create_connection((host, port), timeout=10)
+        except Exception as e:
+            self._send(502, {"error": f"proxy ws: {e}"})
+            return
+        raw = (self.requestline + "\r\n").encode("latin-1")
+        for k, v in self.headers.items():
+            if k.lower() == "host":
+                v = f"{host}:{port}"
+            raw += f"{k}: {v}\r\n".encode("latin-1")
+        raw += b"\r\n"
+        try:
+            up.sendall(raw)
+            up.settimeout(None)
+            import threading
+            def pump(src, dst):
+                try:
+                    while True:
+                        d = src.recv(65536)
+                        if not d:
+                            break
+                        dst.sendall(d)
+                except Exception:
+                    pass
+                try:
+                    dst.shutdown(socket.SHUT_WR)
+                except Exception:
+                    pass
+            t = threading.Thread(target=pump, args=(self.connection, up), daemon=True)
+            t.start()
+            pump(up, self.connection)
+            t.join(timeout=5)
+        finally:
+            try:
+                up.close()
+            except Exception:
+                pass
+            try:
+                self.connection.close()
+            except Exception:
+                pass
+
     def _auth(self):
         if TOKEN and self.headers.get("X-API-Token") != TOKEN:
             self._send(401, {"error": "unauthorized"})
@@ -490,8 +684,12 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(n) or b"{}")
 
     def do_GET(self):
-        if not self._auth():
-            return
+        if not self._token_ok():
+            return self._deny()
+        if (self.headers.get("Upgrade") or "").lower() == "websocket" and self._wants_proxy():
+            return self._proxy_ws()
+        if self._wants_proxy():
+            return self._proxy_http()
         p = urlparse(self.path)
         q = parse_qs(p.query)
         try:
@@ -519,8 +717,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, err_payload(e))
 
     def do_POST(self):
-        if not self._auth():
-            return
+        if not self._token_ok():
+            return self._deny()
+        if self._wants_proxy():
+            return self._proxy_http()
         p = urlparse(self.path)
         b = self._body()
         try:
@@ -530,10 +730,22 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, op_update(b.get("name"), b.get("content"), b.get("append"), b.get("by"), b.get("expected_updated")))
             elif p.path == "/link":
                 self._send(200, op_link(b.get("src"), b.get("dst")))
+            elif p.path == "/repair":
+                self._send(200, op_repair(b.get("name")))
             else:
                 self._send(404, {"error": "not found"})
         except Exception as e:
             self._send(500, err_payload(e))
+
+    # 其余方法（PUT/DELETE/PATCH 等）全部归 DeepTutor，vault API 未用到
+    def do_PUT(self):
+        return self._proxy_http() if self._token_ok() else self._deny()
+
+    def do_DELETE(self):
+        return self._proxy_http() if self._token_ok() else self._deny()
+
+    def do_PATCH(self):
+        return self._proxy_http() if self._token_ok() else self._deny()
 
     def log_message(self, *a):
         pass
