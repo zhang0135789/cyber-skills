@@ -34,12 +34,22 @@ COMMON_DIRS = "常用目录: 技术类/（技术类/视频 技术类/工具）�
 
 
 def req(method: str, path: str, payload: dict | None = None) -> dict:
+    """带节流+退避重试：连续批量上载不打爆服务端（v0.3.4 采纳重度用户反馈）。"""
+    import time
     url = API + path
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    r = urllib.request.Request(url, data=data, method=method,
-                               headers={"X-API-Token": TOKEN, "Content-Type": "application/json"})
-    with urllib.request.urlopen(r, timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    last_err = None
+    for attempt in range(4):
+        if attempt:
+            time.sleep(min(2 ** attempt, 8))  # 2/4/8 秒退避
+        r = urllib.request.Request(url, data=data, method=method,
+                                   headers={"X-API-Token": TOKEN, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(r, timeout=15) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except Exception as e:
+            last_err = e
+    raise last_err
 
 
 def main() -> int:

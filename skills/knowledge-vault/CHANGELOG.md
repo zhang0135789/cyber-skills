@@ -1,5 +1,23 @@
 # Changelog — knowledge-vault（赛博大脑）
 
+## v0.3.4（2026-12-31，服务端 API_VERSION）
+
+- `/audit` 新增修复模式：`GET /audit?fix=<双链名>`（逗号分隔多个）批量清理占位坏链；独占行整行删、内联摘链接留别名文字、写前快照。20+ 批次重度用户反馈采纳（61 条 [[迁移恢复]] 一条命令清完）
+- `/search` 多词 AND：空格分词，笔记需含全部词（vid/专名字面精查场景，与语义检索互补）
+- 路由修正：Cookie 凭证的 POST /add /update /link /repair 不再被误代理到 DeepTutor（消除批量上载 502）；vault_upload.py 内置退避重试（2/4/8s）
+- 版本线说明：服务端 API_VERSION 线（/health 上报）与 GitHub 发布线（v0.4.0=语义检索）双轨并存
+
+## v0.3.3（2026-12-31，服务端 API_VERSION）
+
+- **frontmatter 堆叠根治**：根因 = 客户端全量 content 模式把带旧 frontmatter 的原文传回，服务端直接包新层 → 套娃
+- `parse_fm_stacked`：读/写时自动剥离历史多层并合并（上层=新值优先）；新增 `POST /repair`
+- 全库实测修复 195 篇堆叠笔记（含 5 层 MOC），写前快照；append 模式从此可放心用
+
+## v0.3.2 / v0.3.1（2026-12-31，服务端 API_VERSION）
+
+- v0.3.1 统一入口代理：`KB_PROXY_URL` 无 token / WebSocket 请求透传内网 DeepTutor（裸 socket 隧道），对外仅一端口
+- v0.3.2 统一鉴权：X-API-Token 头 → vault；?token= 首访种 Cookie → DeepTutor；无凭证 401，DeepTutor 不再裸奔
+
 ## v0.4.0（2026-12-30）
 
 ### 新增：语义检索（bge-m3）

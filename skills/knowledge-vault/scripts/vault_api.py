@@ -38,7 +38,7 @@ VAULT = Path(os.environ.get("KB_VAULT", r"D:\work\obsidian\贾维斯"))
 PORT = int(os.environ.get("KB_API_PORT", "3783"))
 TOKEN = os.environ.get("KB_API_TOKEN", "")
 HOST_VAULT = os.environ.get("KB_HOST_VAULT", "")
-API_VERSION = "0.3.3"
+API_VERSION = "0.3.4"
 
 # ---- v0.3.1 统一入口代理：无 token / WebSocket 请求透传给内网 DeepTutor ----
 # KB_PROXY_URL 形如 http://deeptutor:3782（docker gateway 网络），空 = 不代理
@@ -195,12 +195,17 @@ def op_search_semantic(q, top=8):
     return scored[:max(1, min(int(top), 30))]
 
 
-def op_audit():
-    """健康检查：坏双链 / 缺 frontmatter。只读不改。"""
+def op_audit(fix=None):
+    """健康检查：坏双链 / 缺 frontmatter。只读不改。
+    v0.3.4 fix=dedup：把指向同名占位双链的坏链批量删除（写前快照），返回每篇修复数。"""
     notes = all_notes()
     stems = {p.stem for p in notes}
     link_pat = re.compile(r"\[\[([^\]|#]+)")
     broken, no_fm = [], []
+    fix_targets = set()
+    if fix:
+        fix_targets = {t.strip() for t in fix.split(",") if t.strip()}
+    fixed = []
     for p in notes:
         try:
             text = p.read_text(encoding="utf-8")
@@ -209,14 +214,36 @@ def op_audit():
         rel = str(p.relative_to(VAULT))
         if not text.startswith("---"):
             no_fm.append(rel)
-        for m in link_pat.finditer(text):
-            tgt = m.group(1).strip()
-            if tgt and tgt not in stems and "/" not in tgt and tgt not in (
-                    "https://", "http://") and not tgt.startswith("http"):
-                broken.append({"from": rel, "target": tgt})
-    return {"notes": len(notes), "broken_links": broken[:100],
-            "broken_count": len(broken), "missing_frontmatter": no_fm[:50],
-            "missing_fm_count": len(no_fm)}
+        bad_here = [m.group(1).strip() for m in link_pat.finditer(text)
+                    if m.group(1).strip() and m.group(1).strip() not in stems
+                    and "/" not in m.group(1).strip()
+                    and not m.group(1).strip().startswith("http")]
+        for tgt in bad_here:
+            broken.append({"from": rel, "target": tgt})
+        if fix_targets and bad_here:
+            hit = [t for t in bad_here if t in fix_targets]
+            if hit:
+                backup_note(p)
+                new_text = text
+                removed = 0
+                for t in hit:
+                    # 删独占一行/列表项的 [[t]]；内联双链只摘链接保留文字
+                    line_pat = re.compile(r"\n?\s*(?:-\s*)?\[\[" + re.escape(t) + r"(?:\|[^\]]*)?\]\]\s*(?=\n|$)")
+                    new_text, n1 = line_pat.subn("", new_text)
+                    inline_pat = re.compile(r"\s*\[\[" + re.escape(t) + r"(?:\|([^\]]*))?\]\]")
+                    def _keep(m):
+                        return (" " + m.group(1)) if m.group(1) else ""
+                    new_text, n2 = inline_pat.subn(_keep, new_text)
+                    removed += n1 + n2
+                if removed:
+                    p.write_text(new_text, encoding="utf-8")
+                    fixed.append({"path": rel, "removed": removed, "targets": hit})
+    out = {"notes": len(notes), "broken_links": broken[:100],
+           "broken_count": len(broken), "missing_frontmatter": no_fm[:50],
+           "missing_fm_count": len(no_fm)}
+    if fix_targets:
+        out["fix"] = {"mode": fix, "repaired": len(fixed), "details": fixed}
+    return out
 
 
 class AmbiguousNote(Exception):
@@ -340,16 +367,25 @@ def op_list():
 
 
 def op_search(q):
-    q = (q or "").lower()
+    """v0.3.4 多词 AND：空格分词，命中笔记需含全部词（字面精查 vid/专名场景）。"""
+    terms = [w.lower() for w in (q or "").split() if w]
+    if not terms:
+        return []
     hits = []
     for p in all_notes():
         try:
-            text = p.read_text(encoding="utf-8")
+            text = p.read_text(encoding="utf-8").lower()
         except Exception:
             continue
+        if not all(t in p.stem.lower() or t in text for t in terms):
+            continue
+        shown = 0
         for i, line in enumerate(text.splitlines(), 1):
-            if q and q in line.lower():
+            if shown >= 5:
+                break
+            if any(t in line for t in terms):
                 hits.append({"path": str(p.relative_to(VAULT)), "line": i, "text": line.strip()[:140]})
+                shown += 1
     return hits
 
 
@@ -710,7 +746,7 @@ class Handler(BaseHTTPRequestHandler):
             elif p.path == "/reindex":
                 self._send(200, op_reindex())
             elif p.path == "/audit":
-                self._send(200, op_audit())
+                self._send(200, op_audit(q.get("fix", [None])[0]))
             else:
                 self._send(404, {"error": "not found"})
         except Exception as e:
@@ -719,7 +755,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._token_ok():
             return self._deny()
-        if self._wants_proxy():
+        # v0.3.4：已知 vault 写路径不走透传（Cookie 凭证用户 POST /add 不再被误代理到 DeepTutor 产生 502）
+        if urlparse(self.path).path in ("/add", "/update", "/link", "/repair"):
+            pass
+        elif self._wants_proxy():
             return self._proxy_http()
         p = urlparse(self.path)
         b = self._body()
