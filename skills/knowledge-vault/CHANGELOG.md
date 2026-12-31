@@ -1,5 +1,9 @@
 # Changelog — knowledge-vault（赛博大脑）
 
+## v0.3.6（2026-12-31，服务端 API_VERSION）
+
+- `/search` 按笔记去重：每篇命中只返回一条记录（含前 5 个匹配行 `matches`），不再同笔记逐行重复；kb_ops 打印格式适配
+
 ## v0.3.5（2026-12-31，服务端 API_VERSION）
 
 - 分流逻辑反转为白名单：vault 已知端点归本体，其余全部透传 DeepTutor——修复 Cookie 凭证浏览器用户 GET /show /list 被误代理导致读不到 vault API（鉴权与分流彻底解耦）

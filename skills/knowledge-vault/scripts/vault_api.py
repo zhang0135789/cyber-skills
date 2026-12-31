@@ -38,7 +38,7 @@ VAULT = Path(os.environ.get("KB_VAULT", r"D:\work\obsidian\贾维斯"))
 PORT = int(os.environ.get("KB_API_PORT", "3783"))
 TOKEN = os.environ.get("KB_API_TOKEN", "")
 HOST_VAULT = os.environ.get("KB_HOST_VAULT", "")
-API_VERSION = "0.3.5"
+API_VERSION = "0.3.6"
 
 # ---- v0.3.1 统一入口代理：无 token / WebSocket 请求透传给内网 DeepTutor ----
 # KB_PROXY_URL 形如 http://deeptutor:3782（docker gateway 网络），空 = 不代理
@@ -367,7 +367,8 @@ def op_list():
 
 
 def op_search(q):
-    """v0.3.4 多词 AND：空格分词，命中笔记需含全部词（字面精查 vid/专名场景）。"""
+    """v0.3.4 多词 AND：空格分词，命中笔记需含全部词（字面精查 vid/专名场景）。
+    v0.3.6 按笔记去重：每篇最多一条记录（含前 5 个命中行），不再同笔记逐行重复。"""
     terms = [w.lower() for w in (q or "").split() if w]
     if not terms:
         return []
@@ -379,13 +380,13 @@ def op_search(q):
             continue
         if not all(t in p.stem.lower() or t in text for t in terms):
             continue
-        shown = 0
+        lines = []
         for i, line in enumerate(text.splitlines(), 1):
-            if shown >= 5:
+            if len(lines) >= 5:
                 break
             if any(t in line for t in terms):
-                hits.append({"path": str(p.relative_to(VAULT)), "line": i, "text": line.strip()[:140]})
-                shown += 1
+                lines.append({"line": i, "text": line.strip()[:140]})
+        hits.append({"path": str(p.relative_to(VAULT)), "matches": lines})
     return hits
 
 

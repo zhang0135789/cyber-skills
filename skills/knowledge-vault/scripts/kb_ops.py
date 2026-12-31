@@ -220,7 +220,9 @@ def cmd_search(args):
         if isinstance(res, dict) and "error" in res:
             print("远程错误:", res["error"]); return
         for h in res:
-            print(f"{h.get('path')}:{h.get('line')}: {h.get('text')}")
+            matches = h.get("matches") or [{"line": h.get("line"), "text": h.get("text")}]
+            for m in matches:
+                print(f"{h.get('path')}:{m.get('line')}: {m.get('text')}")
         if not res:
             print(f"(无匹配) query={args.query}")
         return
