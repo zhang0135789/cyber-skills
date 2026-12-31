@@ -32,13 +32,13 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote as urlquote
 
 VAULT = Path(os.environ.get("KB_VAULT", r"D:\work\obsidian\贾维斯"))
 PORT = int(os.environ.get("KB_API_PORT", "3783"))
 TOKEN = os.environ.get("KB_API_TOKEN", "")
 HOST_VAULT = os.environ.get("KB_HOST_VAULT", "")
-API_VERSION = "0.3.4"
+API_VERSION = "0.3.5"
 
 # ---- v0.3.1 统一入口代理：无 token / WebSocket 请求透传给内网 DeepTutor ----
 # KB_PROXY_URL 形如 http://deeptutor:3782（docker gateway 网络），空 = 不代理
@@ -609,9 +609,15 @@ class Handler(BaseHTTPRequestHandler):
             "hint": "带 X-API-Token 头，或在浏览器地址后附 ?token=<KEY> 首访"}).encode("utf-8"))
 
     def _wants_proxy(self):
+        """v0.3.5 反转为白名单：vault 已知端点归本体，其余全部透传 DeepTutor。
+        修复 Cookie 凭证 GET /show /list 被误代理的问题（鉴权与分流解耦）。"""
         if not PROXY_URL:
             return False
-        return not self._has_header_token()
+        path = urlparse(self.path).path
+        VAULT_PATHS = {"/health", "/list", "/show", "/search", "/search_semantic",
+                       "/add", "/update", "/link", "/repair", "/audit",
+                       "/backlinks", "/dedup", "/reindex"}
+        return path not in VAULT_PATHS
 
     def _proxy_target(self):
         u = urlparse(PROXY_URL)
@@ -628,7 +634,7 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             fwd[k] = v
         fwd["Host"] = f"{host}:{port}"
-        req = urllib.request.Request(f"http://{host}:{port}{self.path}", data=body,
+        req = urllib.request.Request(f"http://{host}:{port}{urlquote(self.path, safe='/%?&=:[]@,$!\'()*+;~-._')}", data=body,
                                      headers=fwd, method=self.command)
         try:
             resp = urllib.request.urlopen(req, timeout=600)
@@ -642,7 +648,7 @@ class Handler(BaseHTTPRequestHandler):
         # ?token= 首访成功 → 种 Cookie，后续请求免带 token
         q = parse_qs(urlparse(self.path).query)
         if q.get("token", [""])[0] == TOKEN:
-            self.send_header("Set-Cookie", f"kb_token={TOKEN}; Path=/; Max-Age=31536000; SameSite=Lax")
+            self.send_header("Set-Cookie", f"kb_token={TOKEN}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly")
         for k, v in rheaders.items():
             if k.lower() in ("transfer-encoding", "connection", "server", "date"):
                 continue

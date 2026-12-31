@@ -1,5 +1,11 @@
 # Changelog — knowledge-vault（赛博大脑）
 
+## v0.3.5（2026-12-31，服务端 API_VERSION）
+
+- 分流逻辑反转为白名单：vault 已知端点归本体，其余全部透传 DeepTutor——修复 Cookie 凭证浏览器用户 GET /show /list 被误代理导致读不到 vault API（鉴权与分流彻底解耦）
+- 代理层 URL 编码修复：转发含中文/非 ASCII 路径不再报 ascii codec 错误
+- Set-Cookie 补 HttpOnly（防 XSS 偷 token）
+
 ## v0.3.4（2026-12-31，服务端 API_VERSION）
 
 - `/audit` 新增修复模式：`GET /audit?fix=<双链名>`（逗号分隔多个）批量清理占位坏链；独占行整行删、内联摘链接留别名文字、写前快照。20+ 批次重度用户反馈采纳（61 条 [[迁移恢复]] 一条命令清完）
